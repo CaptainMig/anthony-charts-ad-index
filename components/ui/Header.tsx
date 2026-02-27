@@ -47,10 +47,20 @@ export default function Header({ lastUpdated, total }: HeaderProps) {
 
           {/* Meta */}
           <div className="flex items-center gap-6">
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-3">
               <div className="live-dot" />
               <span className="font-mono text-xs" style={{ color: 'var(--mist)' }}>
                 {total ? `${total.toLocaleString()} ads tracked` : 'Loading...'}
+              </span>
+              <span
+                className="font-mono text-xs px-2 py-0.5 rounded hidden lg:block"
+                style={{
+                  background: 'rgba(201,168,76,0.08)',
+                  color: 'var(--gold)',
+                  border: '1px solid rgba(201,168,76,0.15)',
+                }}
+              >
+                Super Bowl LX · 18d post-game
               </span>
             </div>
             {lastUpdated && (

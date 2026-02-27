@@ -38,6 +38,41 @@ export async function GET(request: NextRequest) {
     ads = ads.filter(ad => ad.quadrant === quadrant)
   }
 
+  // Apply time decay to all ads
+  ads = ads.map(ad => {
+    const now = new Date()
+    const launch = new Date(ad.launchDate)
+    const daysOld = Math.max(0, (now.getTime() - launch.getTime()) / (1000 * 60 * 60 * 24))
+
+    if (daysOld <= 3) return ad
+
+    // Decay factors: cultural energy fades fastest, creative never decays
+    const decayCE = Math.max(0.25, Math.exp((-Math.LN2 / 7) * daysOld))
+    const decayRec = Math.max(0.25, Math.exp((-Math.LN2 / 14) * daysOld))
+    const decayOut = Math.max(0.25, Math.exp((-Math.LN2 / 30) * daysOld))
+
+    const decayedOutcomes = Math.round(ad.scores.outcomesScore * decayOut)
+    const decayedCE = Math.round(ad.scores.culturalEnergyScore * decayCE)
+    const decayedRec = Math.round(ad.scores.receptionScore * decayRec)
+    const decayedComposite = Math.round(
+      decayedOutcomes * 0.30 +
+      ad.scores.creativeScore * 0.25 +
+      decayedCE * 0.25 +
+      decayedRec * 0.20
+    )
+
+    return {
+      ...ad,
+      scores: {
+        ...ad.scores,
+        outcomesScore: decayedOutcomes,
+        culturalEnergyScore: decayedCE,
+        receptionScore: decayedRec,
+        compositeScore: decayedComposite,
+      },
+    }
+  })
+
   // No-spend mode: re-sort by cultural energy + reception only
   if (noSpendMode) {
     ads = ads.sort((a, b) => {
@@ -48,6 +83,9 @@ export async function GET(request: NextRequest) {
   } else {
     ads = ads.sort((a, b) => b.scores.compositeScore - a.scores.compositeScore)
   }
+
+  // Re-rank after decay + sort
+  ads = ads.map((ad, i) => ({ ...ad, rank: i + 1 }))
 
   return NextResponse.json({
     ads: ads.slice(0, limit),

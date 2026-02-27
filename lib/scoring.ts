@@ -247,6 +247,99 @@ export function scoreDataCoverage(
   return Math.min(1, coverage)
 }
 
+// ─── TIME DECAY ──────────────────────────────────────────────────────────────
+
+/**
+ * Time Decay Multiplier
+ * Scores decay naturally after launch — cultural energy fades fastest,
+ * outcomes and creative quality decay slowest (they're more durable signals).
+ *
+ * Half-life model:
+ * - Cultural Energy: 7-day half-life (buzz fades fast)
+ * - Reception: 14-day half-life (sentiment lingers longer)
+ * - Outcomes: 30-day half-life (performance data is durable)
+ * - Creative: no decay (quality doesn't change)
+ *
+ * Overall composite decay is a blended curve.
+ */
+export function timeDecayMultiplier(launchDate: string): {
+  overall: number
+  culturalEnergy: number
+  reception: number
+  outcomes: number
+  daysOld: number
+} {
+  const now = new Date()
+  const launch = new Date(launchDate)
+  const daysOld = Math.max(0, (now.getTime() - launch.getTime()) / (1000 * 60 * 60 * 24))
+
+  // Exponential decay: score(t) = e^(-λt) where λ = ln(2) / half_life
+  const decayCulturalEnergy = Math.exp((-Math.LN2 / 7) * daysOld)
+  const decayReception = Math.exp((-Math.LN2 / 14) * daysOld)
+  const decayOutcomes = Math.exp((-Math.LN2 / 30) * daysOld)
+
+  // Floor at 0.25 — an ad never fully disappears from the index
+  const floor = 0.25
+  const clamp = (v: number) => Math.max(floor, Math.min(1, v))
+
+  // Blended overall: weighted average matching pillar weights
+  const overall = clamp(
+    decayOutcomes * 0.30 +
+    1.0 * 0.25 +               // creative doesn't decay
+    decayCulturalEnergy * 0.25 +
+    decayReception * 0.20
+  )
+
+  return {
+    overall: clamp(overall),
+    culturalEnergy: clamp(decayCulturalEnergy),
+    reception: clamp(decayReception),
+    outcomes: clamp(decayOutcomes),
+    daysOld: Math.round(daysOld),
+  }
+}
+
+/**
+ * Apply time decay to a fully computed score set
+ */
+export function applyTimeDecay(
+  scores: {
+    outcomesScore: number
+    creativeScore: number
+    culturalEnergyScore: number
+    receptionScore: number
+    compositeScore: number
+  },
+  launchDate: string
+): typeof scores & { daysOld: number; decayApplied: boolean } {
+  const decay = timeDecayMultiplier(launchDate)
+
+  // Only apply decay if ad is more than 3 days old
+  if (decay.daysOld <= 3) {
+    return { ...scores, daysOld: decay.daysOld, decayApplied: false }
+  }
+
+  const decayed = {
+    outcomesScore: Math.round(scores.outcomesScore * decay.outcomes),
+    creativeScore: scores.creativeScore, // no decay
+    culturalEnergyScore: Math.round(scores.culturalEnergyScore * decay.culturalEnergy),
+    receptionScore: Math.round(scores.receptionScore * decay.reception),
+    compositeScore: 0,
+    daysOld: decay.daysOld,
+    decayApplied: true,
+  }
+
+  // Recompute composite from decayed pillars
+  decayed.compositeScore = Math.round(
+    decayed.outcomesScore * 0.30 +
+    decayed.creativeScore * 0.25 +
+    decayed.culturalEnergyScore * 0.25 +
+    decayed.receptionScore * 0.20
+  )
+
+  return decayed
+}
+
 // ─── QUADRANT CLASSIFIER ─────────────────────────────────────────────────────
 
 export type AdQuadrant =
